@@ -1,0 +1,14 @@
+allowBuilds:
+  esbuild: true
+engineStrict: true
+saveExact: true
+pmOnFail: error
+storeDir: .pnpm-store
+# Patched transitive versions; verify Workbox/ESLint compatibility when upgrading.
+overrides:
+  glob@11.1.0: 14.0.2
+  minimatch@10.2.6: 11.0.1
+minimumReleaseAgeExclude:
+  - '@playwright/test@1.65.1'
+  - playwright-core@1.65.1
+  - playwright@1.65.1
