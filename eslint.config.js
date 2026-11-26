@@ -4,6 +4,7 @@ import globals from 'globals';
 export default ts.config(
   {
     ignores: [
+      '.dev/',
       'dist/**',
       'node_modules/**',
       'playwright-report/**',

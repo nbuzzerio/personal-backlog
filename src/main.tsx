@@ -4,7 +4,6 @@ import { BrowserRouter } from 'react-router-dom';
 import { registerSW } from 'virtual:pwa-register';
 import { appConfig } from '../config/app';
 import { App } from './App';
-import './style.css';
 
 document.title = appConfig.displayName;
 const updateServiceWorker = registerSW({

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
 import { appConfig } from '../config/app';
+import { ThemeToggle } from './ThemeToggle';
 import { AppDatabase } from './data/database';
 import { WorkoutRepository } from './data/repository';
 import {
@@ -100,10 +101,13 @@ export function App() {
           </span>
           {appConfig.displayName}
         </Link>
-        <span className="status">
-          <span className="status-dot" />
-          {offline ? 'Offline · saved locally' : 'On this device'}
-        </span>
+        <div className="header-actions">
+          <span className="status">
+            <span className="status-dot" />
+            {offline ? 'Offline · saved locally' : 'On this device'}
+          </span>
+          <ThemeToggle />
+        </div>
       </header>
       <main>
         <div className="intro">
