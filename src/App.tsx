@@ -1,47 +1,69 @@
+import { liveQuery } from 'dexie';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useMatch } from 'react-router-dom';
 import { appConfig } from '../config/app';
 import { ThemeToggle } from './ThemeToggle';
+import { ProjectDashboard } from './ProjectDashboard';
 import { AppDatabase } from './data/database';
-import { WorkoutRepository } from './data/repository';
+import {
+  ProjectRepository,
+  TaskRepository,
+  WorkoutRepository,
+} from './data/repository';
 import {
   exportBackupChunks,
   MAX_BACKUP_BYTES,
   restoreBackup,
 } from './data/backup';
-import type { Workout } from './data/model';
+import type { Project, Task, Workout } from './data/model';
 
 const db = new AppDatabase();
 const repository = new WorkoutRepository(db);
+const projectRepository = new ProjectRepository(db);
+const taskRepository = new TaskRepository(db);
 
 export function App() {
   const [records, setRecords] = useState<Workout[]>([]);
+  const [projectData, setProjectData] = useState<{
+    projects: Project[];
+    tasks: Task[];
+  } | null>(null);
   const [notice, setNotice] = useState('');
   const [backupParts, setBackupParts] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
-  async function refresh() {
-    setRecords(await repository.list());
-  }
+  const onDashboard = useMatch('/') !== null;
   useEffect(() => {
-    void refresh().catch((reason: unknown) => setError(String(reason)));
+    const onReadError = (reason: unknown) => setError(String(reason));
+    const journal = liveQuery(() => repository.list()).subscribe({
+      next: setRecords,
+      error: onReadError,
+    });
+    const dashboard = liveQuery(() =>
+      db.transaction('r', [db.projects, db.tasks], async () => {
+        const [projects, tasks] = await Promise.all([
+          projectRepository.list(),
+          taskRepository.list(),
+        ]);
+        return { projects, tasks };
+      }),
+    ).subscribe({
+      next: setProjectData,
+      error: onReadError,
+    });
     const connectivity = () => setOffline(!navigator.onLine);
     const update = () => setUpdateReady(true);
-    const visible = () => {
-      if (document.visibilityState === 'visible')
-        void refresh().catch((reason: unknown) => setError(String(reason)));
-    };
     window.addEventListener('online', connectivity);
     window.addEventListener('offline', connectivity);
     window.addEventListener('app-update-ready', update);
-    document.addEventListener('visibilitychange', visible);
     return () => {
+      journal.unsubscribe();
+      dashboard.unsubscribe();
       window.removeEventListener('online', connectivity);
       window.removeEventListener('offline', connectivity);
       window.removeEventListener('app-update-ready', update);
-      document.removeEventListener('visibilitychange', visible);
     };
   }, []);
   async function run(action: () => Promise<void>) {
@@ -50,7 +72,6 @@ export function App() {
     setNotice('');
     try {
       await action();
-      await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -92,15 +113,18 @@ export function App() {
       );
     });
   }
+  const brand = (
+    <Link to="/" className="brand">
+      <span className="brand-icon" aria-hidden="true">
+        {appConfig.displayName[0]}
+      </span>
+      {appConfig.displayName}
+    </Link>
+  );
   return (
     <div className="shell">
       <header>
-        <Link to="/" className="brand">
-          <span className="brand-icon" aria-hidden="true">
-            {appConfig.displayName[0]}
-          </span>
-          {appConfig.displayName}
-        </Link>
+        {onDashboard ? <h1 className="dashboard-brand">{brand}</h1> : brand}
         <div className="header-actions">
           <span className="status">
             <span className="status-dot" />
@@ -110,11 +134,13 @@ export function App() {
         </div>
       </header>
       <main>
-        <div className="intro">
-          <div>
-            <h1>{appConfig.displayName}</h1>
+        {!onDashboard && (
+          <div className="intro">
+            <div>
+              <h1>{appConfig.displayName}</h1>
+            </div>
           </div>
-        </div>
+        )}
         <nav aria-label="Main">
           <NavLink to="/" end>
             Home
@@ -148,15 +174,13 @@ export function App() {
           <Route
             path="/"
             element={
-              <section className="card data-card">
-                <h2>Local storage</h2>
-                <p>
-                  Backlog keeps its data in this browser. Use the sample journal
-                  to try saving a record, or open backup settings to export or
-                  restore a copy.
-                </p>
-                <Link to="/settings">Open backup settings</Link>
-              </section>
+              <ProjectDashboard
+                data={projectData}
+                repository={projectRepository}
+                taskRepository={taskRepository}
+                busy={busy}
+                run={(action) => run(async () => setNotice(await action()))}
+              />
             }
           />
           <Route
@@ -260,7 +284,8 @@ export function App() {
                 <p>
                   Browser storage can be cleared or evicted. Export regularly,
                   especially before changing browsers or devices. Backups
-                  include deletion markers and are not encrypted.
+                  include active and archived projects, their tasks, journal
+                  records, and deletion markers. Backups use plain JSON.
                 </p>
                 <button
                   className="primary"

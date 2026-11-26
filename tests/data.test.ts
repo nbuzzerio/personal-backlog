@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppDatabase } from '../src/data/database';
-import { WorkoutRepository } from '../src/data/repository';
+import { ProjectRepository, WorkoutRepository } from '../src/data/repository';
 import {
   exportBackup,
   exportBackupChunks,
@@ -15,7 +15,11 @@ const databases: AppDatabase[] = [];
 function setup() {
   const db = new AppDatabase(`test-${crypto.randomUUID()}`);
   databases.push(db);
-  return { db, repo: new WorkoutRepository(db) };
+  return {
+    db,
+    repo: new WorkoutRepository(db),
+    projects: new ProjectRepository(db),
+  };
 }
 afterEach(async () => {
   for (const db of databases.splice(0)) {
@@ -46,7 +50,7 @@ describe('local persistence', () => {
     ).rejects.toThrow();
   });
   it('migrates a real v1 database', async () => {
-    const { db } = setup();
+    const { db, projects } = setup();
     const legacy = new Dexie(db.name);
     legacy.version(1).stores({ workouts: '&id, updatedAt' });
     const now = new Date().toISOString();
@@ -62,6 +66,34 @@ describe('local persistence', () => {
     const row = (await db.workouts.toArray())[0];
     expect(row.revision).toBe(1);
     expect(row.deletedAt).toBeNull();
+    await expect(projects.list()).resolves.toEqual([]);
+  });
+  it('adds the project store to v2 without changing live journal entries or tombstones', async () => {
+    const { db, projects } = setup();
+    const legacy = new Dexie(db.name);
+    legacy.version(2).stores({ workouts: '&id, updatedAt, deletedAt' });
+    const now = new Date().toISOString();
+    const live = {
+      id: crypto.randomUUID(),
+      title: 'Morning walk',
+      minutes: 15,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      revision: 3,
+    };
+    const deleted = {
+      ...live,
+      id: crypto.randomUUID(),
+      deletedAt: now,
+      revision: 4,
+    };
+    await legacy.table('workouts').bulkAdd([live, deleted]);
+    legacy.close();
+
+    await projects.create('Website refresh');
+    await expect(db.workouts.get(live.id)).resolves.toEqual(live);
+    await expect(db.workouts.get(deleted.id)).resolves.toEqual(deleted);
   });
   it('serializes concurrent edits in a transaction', async () => {
     const { repo } = setup();
@@ -73,7 +105,132 @@ describe('local persistence', () => {
     expect((await repo.get(row.id))?.revision).toBe(3);
   });
 });
+describe('projects', () => {
+  it('keeps IDs and creation times stable through rename, archive and restore', async () => {
+    const { db, projects } = setup();
+    await expect(projects.create('  ')).rejects.toThrow('Enter a project name');
+    await expect(projects.create('x'.repeat(121))).rejects.toThrow('120');
+    const created = await projects.create(' Website refresh ');
+    expect(created).toMatchObject({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      name: 'Website refresh',
+      updatedAt: created.createdAt,
+      archivedAt: null,
+      revision: 1,
+    });
+    const [renamed, archived] = await Promise.all([
+      projects.rename(created.id, 'Website relaunch'),
+      projects.archive(created.id),
+    ]);
+    expect(renamed.updatedAt > created.updatedAt).toBe(true);
+    expect(archived.updatedAt > renamed.updatedAt).toBe(true);
+    expect(archived).toEqual({
+      ...created,
+      name: 'Website relaunch',
+      updatedAt: archived.updatedAt,
+      archivedAt: archived.updatedAt,
+      revision: 3,
+    });
+    db.close();
+    await db.open();
+    await expect(projects.list()).resolves.toEqual([archived]);
+    await expect(projects.archive(created.id)).resolves.toEqual(archived);
+
+    const restored = await projects.restore(created.id);
+    expect(restored.updatedAt > archived.updatedAt).toBe(true);
+    expect(restored).toEqual({
+      ...archived,
+      updatedAt: restored.updatedAt,
+      archivedAt: null,
+      revision: 4,
+    });
+    await expect(projects.restore(created.id)).resolves.toEqual(restored);
+    await expect(projects.rename(created.id, '  ')).rejects.toThrow();
+    db.close();
+    await db.open();
+    await expect(projects.list()).resolves.toEqual([restored]);
+  });
+});
 describe('backups', () => {
+  it('imports schema-2 journal backups without changing existing projects', async () => {
+    const { db, repo, projects } = setup();
+    const project = await projects.create('Website refresh');
+    const now = new Date().toISOString();
+    const workout = {
+      id: crypto.randomUUID(),
+      title: 'Evening walk',
+      minutes: 25,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      revision: 1,
+    };
+    const tombstone = {
+      ...workout,
+      id: crypto.randomUUID(),
+      deletedAt: now,
+      revision: 2,
+    };
+    const legacy = JSON.stringify({
+      formatVersion: 1,
+      schemaVersion: 2,
+      appId: appConfig.id,
+      exportedAt: now,
+      records: [workout, tombstone],
+    });
+    expect(parseBackup(legacy)).toEqual(JSON.parse(legacy));
+    expect((await restoreBackup(db, legacy)).inserted).toBe(2);
+    expect((await restoreBackup(db, legacy)).skipped).toBe(2);
+    await expect(repo.list()).resolves.toEqual([workout]);
+    await expect(repo.get(tombstone.id)).resolves.toEqual(tombstone);
+    await expect(projects.list()).resolves.toEqual([project]);
+  });
+  it('round-trips active and archived projects and preserves conflicts when importing schema 3', async () => {
+    const a = setup();
+    const b = setup();
+    const journal = await a.repo.create({ title: 'Evening walk', minutes: 25 });
+    const active = await a.projects.create('Research $& café');
+    const draft = await a.projects.create('Website relaunch');
+    const archived = await a.projects.archive(draft.id);
+    const json = await exportBackup(a.db);
+    expect(parseBackup(json).schemaVersion).toBe(4);
+    expect((await restoreBackup(b.db, json)).inserted).toBe(3);
+    expect((await restoreBackup(b.db, json)).skipped).toBe(3);
+    await expect(b.repo.get(journal.id)).resolves.toEqual(journal);
+    await expect(b.projects.list()).resolves.toEqual(await a.projects.list());
+
+    const locallyRestored = await b.projects.restore(archived.id);
+    const locallyArchived = await b.projects.archive(active.id);
+    const legacy = JSON.parse(json);
+    delete legacy.tasks;
+    legacy.schemaVersion = 3;
+    const result = await restoreBackup(b.db, JSON.stringify(legacy));
+    expect(result.conflicts).toEqual([active.id, archived.id].sort());
+    await expect(b.db.projects.get(active.id)).resolves.toEqual(
+      locallyArchived,
+    );
+    await expect(b.db.projects.get(archived.id)).resolves.toEqual(
+      locallyRestored,
+    );
+  });
+  it('rejects malformed project chronology and duplicates before writing either store', async () => {
+    const a = setup();
+    const b = setup();
+    await a.repo.create({ title: 'Evening walk', minutes: 25 });
+    const project = await a.projects.create('Website refresh');
+    const backup = JSON.parse(await exportBackup(a.db));
+    backup.projects.push(project);
+    await expect(restoreBackup(b.db, JSON.stringify(backup))).rejects.toThrow(
+      'Duplicate',
+    );
+    backup.projects.pop();
+    backup.projects[0].archivedAt = '2000-01-01T00:00:00.000Z';
+    await expect(restoreBackup(b.db, JSON.stringify(backup))).rejects.toThrow(
+      'Invalid project chronology',
+    );
+    await expect(b.repo.list()).resolves.toEqual([]);
+    await expect(b.projects.list()).resolves.toEqual([]);
+  });
   it('restores and safely merges idempotently; older backups cannot resurrect deleted data', async () => {
     const a = setup();
     const b = setup();
@@ -194,7 +351,7 @@ it.each(['x', '\u754c'])(
     const a = setup(),
       b = setup();
     const now = new Date().toISOString();
-    const records = Array.from({ length: 40001 }, (_, i) => ({
+    const records = Array.from({ length: 40000 }, (_, i) => ({
       id: crypto.randomUUID(),
       title: character.repeat(120),
       minutes: 1,
@@ -204,6 +361,7 @@ it.each(['x', '\u754c'])(
       revision: 1,
     }));
     await a.db.workouts.bulkAdd(records);
+    await a.projects.create(character.repeat(120));
     const chunks = await exportBackupChunks(a.db);
     expect(chunks.length).toBeGreaterThan(2);
     if (character === 'x')
@@ -213,13 +371,18 @@ it.each(['x', '\u754c'])(
       expect(new TextEncoder().encode(json).length).toBeLessThanOrEqual(
         MAX_BACKUP_BYTES,
       );
-      expect(parseBackup(json).records.length).toBeLessThanOrEqual(20000);
+      const backup = parseBackup(json);
+      if (backup.schemaVersion !== 4) throw new Error('Expected schema 4');
+      expect(
+        backup.records.length + backup.projects.length + backup.tasks.length,
+      ).toBeLessThanOrEqual(20000);
       const result = await restoreBackup(b.db, json);
       expect(result.conflicts).toEqual([]);
     }
     expect(await b.db.workouts.toArray()).toEqual(
       await a.db.workouts.toArray(),
     );
+    await expect(b.projects.list()).resolves.toEqual(await a.projects.list());
     expect(
       (await exportBackupChunks(setup().db)).map(parseBackup)[0].records,
     ).toEqual([]);

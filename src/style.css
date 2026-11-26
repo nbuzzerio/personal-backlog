@@ -48,7 +48,9 @@ body {
   margin: 0;
 }
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 button,
@@ -223,6 +225,326 @@ nav a.active {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+.shell:has(.project-dashboard) header {
+  min-height: 58px;
+}
+.shell:has(.project-dashboard) main {
+  padding-top: 20px;
+}
+h1.dashboard-brand {
+  font: inherit;
+  letter-spacing: normal;
+  margin: 0;
+}
+.shell:has(.project-dashboard) nav {
+  gap: 8px 22px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.shell:has(.project-dashboard) nav a {
+  padding: 8px 0;
+}
+.shell:has(.project-dashboard) .notice {
+  margin-bottom: 10px;
+  padding: 6px 10px;
+}
+.project-toolbar,
+.project-meta,
+.project-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.project-toolbar,
+.project-meta {
+  justify-content: space-between;
+}
+.project-toolbar {
+  margin-bottom: 10px;
+}
+.project-toolbar h2,
+.project-empty p {
+  margin: 0;
+}
+.project-toolbar .primary,
+.project-actions .primary {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  gap: 8px;
+  font-weight: 600;
+  padding-block: 6px;
+}
+.dashboard-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-card-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.dashboard-controls label {
+  margin: 0;
+  min-width: 0;
+}
+.dashboard-controls :is(select, input[type='search']) {
+  min-height: 36px;
+  margin-top: 3px;
+  padding: 6px 8px;
+}
+.dashboard-search {
+  flex: 1 1 13rem;
+}
+.dashboard-filters {
+  display: grid;
+  flex: 2 1 30rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.dashboard-filter-actions,
+.dashboard-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.dashboard-filter-actions .dashboard-hide {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.dashboard-hide input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--color-accent);
+  cursor: inherit;
+}
+.dashboard-filter-actions .subtle {
+  color: var(--color-accent);
+  min-height: 36px;
+}
+.dashboard-views button,
+.dashboard-filter-toggle {
+  padding: 6px 10px;
+  min-height: 36px;
+  border: 1px solid var(--color-field-border);
+  border-radius: 7px;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dashboard-filter-toggle {
+  display: none;
+}
+.dashboard-views button[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-action-text);
+}
+.dashboard-views button[aria-pressed='false']:hover,
+.dashboard-filter-toggle:hover {
+  background: var(--color-notice);
+}
+.project-list {
+  display: grid;
+  gap: 10px;
+}
+.project-section.card {
+  padding: 0;
+}
+.project-empty.card {
+  padding: 14px 16px;
+}
+.project-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  padding-inline-end: 8px;
+}
+.project-heading h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.project-task-count {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  flex: none;
+}
+.project-heading .project-settings {
+  color: var(--color-accent);
+  min-height: 36px;
+  flex: none;
+}
+.project-panel {
+  padding: 6px 12px;
+  border-top: 1px solid var(--color-divider);
+}
+.project-meta p {
+  margin: 0;
+}
+.project-actions .subtle {
+  min-height: 44px;
+  color: var(--color-accent);
+}
+.project-form {
+  display: grid;
+  gap: 10px;
+  max-width: 32rem;
+}
+.project-list > .project-form {
+  padding: 16px 18px;
+  border: 1px solid var(--color-card-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+.project-form label {
+  margin: 0;
+}
+.project-panel > .project-form {
+  margin: 10px 0 4px;
+}
+.project-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.project-disclosure:hover {
+  background: var(--color-notice);
+}
+.project-disclosure::before {
+  content: '';
+  flex: none;
+  border-block: 5px solid transparent;
+  border-inline-start: 7px solid var(--color-accent);
+  align-self: center;
+}
+.project-disclosure[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+.project-tasks {
+  border-top: 1px solid var(--color-divider);
+  padding: 0 12px 8px;
+}
+.task-empty {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.task-item {
+  display: block;
+  padding: 4px 0;
+}
+.task-item:last-child {
+  border-bottom: 0;
+}
+.task-row,
+.task-capture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.task-row {
+  align-items: flex-start;
+}
+.task-body,
+.task-capture > label {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.task-body {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.task-body h4 {
+  font-size: 14px;
+  font-weight: 650;
+}
+.task-body p {
+  margin: 2px 0 0;
+}
+.task-body .task-description {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.task-done {
+  text-decoration: line-through;
+}
+.task-row .task-complete {
+  display: grid;
+  flex: 0 0 36px;
+  min-height: 36px;
+  place-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+.task-complete input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--color-accent);
+  cursor: inherit;
+}
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.task-actions .primary {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 12px;
+  font-weight: 600;
+}
+.task-actions .subtle {
+  min-width: 44px;
+  min-height: 36px;
+  color: var(--color-accent);
+}
+.task-form,
+.task-options:not([hidden]) {
+  display: grid;
+  gap: 10px;
+}
+.task-form {
+  padding-top: 8px;
+}
+.task-editor {
+  max-width: 42rem;
+}
+.task-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 8px;
+}
+.task-form label {
+  margin: 0;
+  min-width: 0;
+}
+.task-form label > :is(input, select, textarea) {
+  margin-top: 4px;
+}
+.task-capture label > input {
+  min-height: 36px;
+  padding: 6px 10px;
+  margin: 0;
+}
+.task-form textarea {
+  resize: vertical;
+}
 h2 {
   font-family: Georgia, serif;
   font-size: 26px;
@@ -236,7 +558,9 @@ label {
   font-size: 12px;
   font-weight: 600;
 }
-input {
+input,
+select,
+textarea {
   display: block;
   width: 100%;
   background: var(--color-field);
@@ -432,6 +756,71 @@ footer {
   }
   footer {
     gap: 15px;
+  }
+  .shell:has(.project-dashboard) {
+    padding-inline: 12px;
+  }
+  .shell:has(.project-dashboard) main {
+    padding-top: 12px;
+  }
+  .shell:has(.project-dashboard) nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .dashboard-controls {
+    display: grid;
+    padding: 8px 10px;
+  }
+  .dashboard-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-filters[data-open='false'] {
+    display: none;
+  }
+  .dashboard-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dashboard-filter-toggle::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .dashboard-filter-toggle[aria-expanded='true']::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .project-dashboard :is(input:not([type='checkbox']), select, textarea) {
+    font-size: 16px;
+  }
+  .dashboard-controls :is(select, input[type='search']),
+  .dashboard-filter-actions
+    :is(.dashboard-hide, .subtle, .dashboard-filter-toggle),
+  .dashboard-views button,
+  .project-toolbar .primary,
+  .project-actions .primary,
+  .project-disclosure,
+  .project-settings,
+  .task-actions :is(.primary, .subtle),
+  .task-capture label > input {
+    min-height: 44px;
+  }
+  .task-row .task-complete {
+    flex-basis: 44px;
+    min-height: 44px;
+  }
+  .task-capture > label {
+    flex-basis: 7rem;
+  }
+  .task-actions {
+    flex: none;
+  }
+  .task-body {
+    flex-basis: 6rem;
   }
 }
 @media (max-width: 420px) {

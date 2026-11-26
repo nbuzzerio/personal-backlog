@@ -1,58 +1,119 @@
 import { z } from 'zod';
+import type { Table } from 'dexie';
 import { appConfig } from '../../config/app';
 import type { AppDatabase } from './database';
-import { timestampSchema, workoutSchema, type Workout } from './model';
+import {
+  projectSchema,
+  taskSchema,
+  timestampSchema,
+  workoutSchema,
+  type Project,
+  type Task,
+  type Workout,
+} from './model';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
-const backupSchema = z
-  .object({
-    formatVersion: z.literal(1),
-    appId: z.literal(appConfig.id),
-    schemaVersion: z.literal(2),
-    exportedAt: timestampSchema,
-    records: z.array(workoutSchema).max(20000),
-  })
-  .strict();
+const MAX_BACKUP_RECORDS = 20000;
+const backupFields = z.strictObject({
+  formatVersion: z.literal(1),
+  appId: z.literal(appConfig.id),
+  exportedAt: timestampSchema,
+  records: z.array(workoutSchema).max(MAX_BACKUP_RECORDS),
+});
+const projectBackupFields = backupFields.extend({
+  projects: z.array(projectSchema).max(MAX_BACKUP_RECORDS),
+});
+const backupSchema = z.discriminatedUnion('schemaVersion', [
+  backupFields.extend({ schemaVersion: z.literal(2) }),
+  projectBackupFields.extend({ schemaVersion: z.literal(3) }),
+  projectBackupFields.extend({
+    schemaVersion: z.literal(4),
+    tasks: z.array(taskSchema).max(MAX_BACKUP_RECORDS),
+  }),
+]);
 export type Backup = z.infer<typeof backupSchema>;
+
 export async function exportBackupChunks(db: AppDatabase): Promise<string[]> {
-  // One consistent IDB snapshot, including tombstones. Each document uses format 1.
-  const records = await db.transaction('r', db.workouts, () =>
-    db.workouts.toArray(),
+  const [records, projects, tasks] = await db.transaction(
+    'r',
+    [db.workouts, db.projects, db.tasks],
+    () =>
+      Promise.all([
+        db.workouts.toArray(),
+        db.projects.toArray(),
+        db.tasks.toArray(),
+      ]),
   );
-  const envelope = {
+  const tasksByProject = new Map(projects.map(({ id }) => [id, [] as Task[]]));
+  for (const task of tasks) {
+    const group = tasksByProject.get(task.projectId);
+    if (!group)
+      throw new Error(`Task ${task.id} references a missing project.`);
+    group.push(task);
+  }
+  const metadata = {
     formatVersion: 1,
     appId: appConfig.id,
-    schemaVersion: 2,
+    schemaVersion: 4,
     exportedAt: new Date().toISOString(),
-    records: [],
   };
-  const empty = JSON.stringify(envelope);
+  const prefix = JSON.stringify(metadata).slice(0, -1);
+  const entries = {
+    records: [] as string[],
+    projects: [] as string[],
+    tasks: [] as string[],
+  };
+  type EntryKind = keyof typeof entries;
+  const serialize = () =>
+    `${prefix},"records":[${entries.records.join(',')}],"projects":[${entries.projects.join(',')}],"tasks":[${entries.tasks.join(',')}]}`;
   const encoder = new TextEncoder();
-  const overhead = encoder.encode(empty).length;
+  const overhead = encoder.encode(serialize()).length;
   const chunks: string[] = [];
-  let entries: string[] = [],
-    bytes = overhead;
+  let bytes = overhead;
+  let count = 0;
   const flush = () => {
-    chunks.push(
-      empty.replace('"records":[]', `"records":[${entries.join(',')}]`),
-    );
-    entries = [];
+    chunks.push(serialize());
+    for (const group of Object.values(entries)) group.length = 0;
     bytes = overhead;
+    count = 0;
+  };
+  const encode = (record: Workout | Project | Task) => {
+    const json = JSON.stringify(record);
+    return { json, bytes: encoder.encode(json).length };
+  };
+  type Entry = ReturnType<typeof encode>;
+  const entryBytes = (key: EntryKind, entry: Entry) =>
+    entry.bytes + (entries[key].length ? 1 : 0);
+  const fits = (key: EntryKind, entry: Entry) =>
+    count < MAX_BACKUP_RECORDS &&
+    bytes + entryBytes(key, entry) <= MAX_BACKUP_BYTES;
+  const append = (key: EntryKind, entry: Entry) => {
+    if (!fits(key, entry))
+      throw new Error('A record exceeds the backup document limit');
+    bytes += entryBytes(key, entry);
+    count++;
+    entries[key].push(entry.json);
   };
   for (const record of records) {
-    const entry = JSON.stringify(workoutSchema.parse(record));
-    const size = encoder.encode(entry).length;
-    if (overhead + size > MAX_BACKUP_BYTES)
-      throw new Error('A record exceeds the backup document limit');
-    if (
-      entries.length === 20000 ||
-      bytes + size + (entries.length ? 1 : 0) > MAX_BACKUP_BYTES
-    )
-      flush();
-    bytes += size + (entries.length ? 1 : 0);
-    entries.push(entry);
+    const entry = encode(workoutSchema.parse(record));
+    if (!fits('records', entry)) flush();
+    append('records', entry);
   }
-  if (entries.length || !chunks.length) flush();
+  for (const project of projects) {
+    const parent = encode(projectSchema.parse(project));
+    if (!fits('projects', parent)) flush();
+    append('projects', parent);
+    for (const task of tasksByProject.get(project.id) ?? []) {
+      const entry = encode(taskSchema.parse(task));
+      if (!fits('tasks', entry)) {
+        flush();
+        // Each part carries the project records its tasks refer to.
+        append('projects', parent);
+      }
+      append('tasks', entry);
+    }
+  }
+  if (count || !chunks.length) flush();
   return chunks;
 }
 // Compatibility convenience for callers that explicitly require one document.
@@ -66,15 +127,29 @@ export function parseBackup(json: string): Backup {
   if (new TextEncoder().encode(json).length > MAX_BACKUP_BYTES)
     throw new Error('Backup exceeds 10 MiB');
   const backup = backupSchema.parse(JSON.parse(json));
+  const projects = 'projects' in backup ? backup.projects : [];
+  const tasks = 'tasks' in backup ? backup.tasks : [];
   if (
-    new Set(backup.records.map((record) => record.id)).size !==
-    backup.records.length
+    backup.records.length + projects.length + tasks.length >
+    MAX_BACKUP_RECORDS
+  )
+    throw new Error('Backup exceeds 20,000 records');
+  if (
+    [backup.records, projects, tasks].some(
+      (records) => new Set(records.map(({ id }) => id)).size !== records.length,
+    )
   )
     throw new Error('Duplicate record IDs');
+  const projectIds = new Set(projects.map(({ id }) => id));
+  for (const task of tasks) {
+    if (!projectIds.has(task.projectId))
+      throw new Error(
+        `Task ${task.id} references a project missing from this backup.`,
+      );
+  }
   return backup;
 }
-const sameRecord = (a: Workout, b: Workout) =>
-  a.id === b.id &&
+const sameWorkout = (a: Workout, b: Workout) =>
   a.title === b.title &&
   a.minutes === b.minutes &&
   a.createdAt === b.createdAt &&
@@ -82,30 +157,70 @@ const sameRecord = (a: Workout, b: Workout) =>
   a.deletedAt === b.deletedAt &&
   a.revision === b.revision;
 
-export async function restoreBackup(db: AppDatabase, json: string) {
-  const backup = parseBackup(json); // Complete validation before opening the write transaction.
-  return db.transaction('rw', db.workouts, async () => {
-    const result = {
-      inserted: 0,
-      updated: 0,
-      skipped: 0,
-      conflicts: [] as string[],
-    };
-    for (const incoming of backup.records) {
-      const local = await db.workouts.get(incoming.id);
-      if (!local) {
-        await db.workouts.add(incoming);
-        result.inserted++;
-        continue;
-      }
-      if (sameRecord(local, incoming)) {
-        result.skipped++;
-        continue;
-      }
-      // Local revisions/timestamps cannot establish ancestry. Never replace a
-      // differing existing record (including either direction of a deletion).
+const sameProject = (a: Project, b: Project) =>
+  a.name === b.name &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt &&
+  a.archivedAt === b.archivedAt &&
+  a.revision === b.revision;
+
+const sameTask = (a: Task, b: Task) =>
+  a.projectId === b.projectId &&
+  a.title === b.title &&
+  a.description === b.description &&
+  a.type === b.type &&
+  a.priority === b.priority &&
+  a.status === b.status &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt &&
+  a.deletedAt === b.deletedAt &&
+  a.revision === b.revision;
+
+type RestoreResult = {
+  inserted: number;
+  updated: number;
+  skipped: number;
+  conflicts: string[];
+};
+
+async function merge<T extends { id: string }>(
+  table: Table<T, string>,
+  records: T[],
+  sameRecord: (a: T, b: T) => boolean,
+  result: RestoreResult,
+) {
+  for (const incoming of records) {
+    const local = await table.get(incoming.id);
+    if (!local) {
+      await table.add(incoming);
+      result.inserted++;
+    } else if (sameRecord(local, incoming)) {
+      result.skipped++;
+    } else {
+      // Local revisions and timestamps cannot establish ancestry.
       result.conflicts.push(incoming.id);
     }
-    return result;
-  });
+  }
+}
+
+export async function restoreBackup(db: AppDatabase, json: string) {
+  const backup = parseBackup(json); // Complete validation before opening the write transaction.
+  return db.transaction(
+    'rw',
+    [db.workouts, db.projects, db.tasks],
+    async () => {
+      const result: RestoreResult = {
+        inserted: 0,
+        updated: 0,
+        skipped: 0,
+        conflicts: [],
+      };
+      await merge(db.workouts, backup.records, sameWorkout, result);
+      if ('projects' in backup)
+        await merge(db.projects, backup.projects, sameProject, result);
+      if ('tasks' in backup)
+        await merge(db.tasks, backup.tasks, sameTask, result);
+      return result;
+    },
+  );
 }

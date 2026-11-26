@@ -1,6 +1,8 @@
 # Backlog
 
-Backlog is a local-first React, Vite and TypeScript PWA. Home, Sample journal and Data & backups use the template theme and navigation. The journal is the template’s runnable example for persistence, deletion and backup checks. Task management and development backlog features are reserved for Sotré Studio pathways.
+Backlog is a local-first React, Vite and TypeScript PWA. On **Home**, select **Add Project**. Enter a **Task title** and select **Add task**, or open **Details** to set a description, type, priority or status. Use **Edit** to update a task or move it to another project. Check a task to complete it and turn off **Hide Done** to see completed tasks.
+
+**Search** matches project names, task titles and descriptions. Narrow the results with **Status**, **Priority** and **Type**, and use **Sort by** to order tasks within each project. On narrow screens, open **Filter & sort** to find these controls. Select a project name to collapse or expand it. **Project settings** lets you rename or archive a project, and **Archived projects** opens the archive, where you can restore projects and access their tasks. Project expansion, sorting and **Hide Done** are saved on this device. **Sample journal** opens existing workout entries, and **Data & backups** exports and restores local records.
 
 `config/app.ts` defines the application ID `backlog`, IndexedDB database `personal-backlog` and base path `/apps/backlog/`. Backups carry the `backlog` application ID. The installed app and service worker are scoped to `/apps/backlog/`, with `backlog` as the Workbox cache prefix. Sync is disabled.
 

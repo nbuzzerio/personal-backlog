@@ -35,6 +35,12 @@ test('persists records, backs up and restores, routes deep links, works offline'
     ),
   ).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Add Project' }).click();
+  await page.getByLabel('Project name').fill('Website refresh');
+  await page.getByRole('button', { name: 'Create Project' }).click();
+  await page.getByRole('button', { name: 'Project settings' }).click();
+  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(page.getByText('Archived projects (1)')).toBeVisible();
   await page.getByRole('link', { name: 'Sample journal' }).click();
   await page.getByLabel('What did you do?').fill('Evening walk');
   await page.getByLabel('Duration in minutes').fill('25');
@@ -56,8 +62,16 @@ test('persists records, backs up and restores, routes deep links, works offline'
   const other = await context.browser()!.newContext({ baseURL });
   const restored = await other.newPage();
   await restored.goto(`${appConfig.basePath}settings`);
-  await restored.getByLabel('Choose a JSON backup').setInputFiles(path);
-  await expect(restored.getByRole('status')).toContainText('1 added');
+  await restored.getByLabel('Choose a JSON backup').setInputFiles({
+    name: download.suggestedFilename(),
+    mimeType: 'application/json',
+    buffer: await readFile(path),
+  });
+  await expect(restored.getByRole('status')).toContainText('2 added');
+  await restored.getByRole('link', { name: 'Home', exact: true }).click();
+  await restored.getByText('Archived projects (1)').click();
+  await restored.getByRole('button', { name: 'Project settings' }).click();
+  await expect(restored.getByRole('button', { name: 'Restore' })).toBeVisible();
   await restored.getByRole('link', { name: 'Sample journal' }).click();
   await expect(
     restored.getByRole('heading', { name: 'Evening walk' }),

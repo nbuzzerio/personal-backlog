@@ -1,9 +1,11 @@
 import Dexie, { type Table } from 'dexie';
 import { appConfig } from '../../config/app';
-import type { Workout } from './model';
+import type { Project, Task, Workout } from './model';
 
 export class AppDatabase extends Dexie {
   workouts!: Table<Workout, string>;
+  projects!: Table<Project, string>;
+  tasks!: Table<Task, string>;
   constructor(name = appConfig.databaseName) {
     super(name);
     this.version(1).stores({ workouts: '&id, updatedAt' });
@@ -19,6 +21,8 @@ export class AppDatabase extends Dexie {
             record.deletedAt ??= null;
           });
       });
+    this.version(3).stores({ projects: '&id' });
+    this.version(4).stores({ tasks: '&id' });
     this.on('versionchange', () => this.close());
   }
 }

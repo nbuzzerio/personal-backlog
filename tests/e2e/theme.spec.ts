@@ -255,11 +255,11 @@ for (const viewport of [
         });
 
         const card = page.locator('.card');
-        const backupLink = page.getByRole('link', {
-          name: 'Open backup settings',
+        const addProject = page.getByRole('button', {
+          name: 'Add Project',
         });
         await expect(
-          page.getByRole('heading', { name: 'Local storage' }),
+          page.getByRole('heading', { name: 'Projects', exact: true }),
         ).toBeVisible();
         await expect(home).toHaveAttribute('aria-current', 'page');
         await expectContrast(home, root, {
@@ -270,8 +270,44 @@ for (const viewport of [
         await expectContrast(page.getByText('On this device'), root);
         await expectContrast(page.getByRole('contentinfo'), root);
         await expectContrast(card.locator('p'), card);
-        await expectContrast(backupLink, card);
-        await expect(backupLink).toHaveCSS('text-decoration-line', 'underline');
+        await expectContrast(addProject, addProject);
+        const controls = page.getByRole('search', {
+          name: 'Projects and tasks',
+        });
+        const search = controls.getByRole('searchbox', { name: 'Search' });
+        const statusFilter = controls.getByRole('combobox', { name: 'Status' });
+        const hideDone = controls.getByRole('checkbox', { name: 'Hide Done' });
+        const activeProjects = page.getByRole('button', {
+          name: 'Active projects',
+        });
+        const archivedProjects = page.getByRole('button', {
+          name: 'Archived projects (0)',
+        });
+        await expectContrast(search, search, { pseudo: '::placeholder' });
+        await expectContrast(search, controls, {
+          property: 'border-top-color',
+          minimum: 3,
+        });
+        await expectContrast(controls.getByText('Hide Done'), controls);
+        await expect(hideDone).toBeChecked();
+        await expectContrast(activeProjects, activeProjects);
+        await expectContrast(archivedProjects, root);
+        await addProject.press('Tab');
+        await expectFocus(search, controls);
+        if (viewport.width < 760) {
+          const filterToggle = controls.getByRole('button', {
+            name: 'Filter & sort',
+          });
+          await expect(statusFilter).toBeHidden();
+          await search.press('Tab');
+          await expectFocus(filterToggle, controls);
+          await filterToggle.press('Enter');
+          await expect(filterToggle).toHaveAttribute('aria-expanded', 'true');
+          await expectContrast(filterToggle, controls);
+        }
+        await hideDone.press('Tab');
+        await expectFocus(statusFilter, controls);
+        await expectContrast(statusFilter, statusFilter);
         await expectNoHorizontalOverflow(page);
         await page.screenshot({
           path: testInfo.outputPath('home.png'),
@@ -366,7 +402,7 @@ for (const viewport of [
           buffer: Buffer.from('{}'),
         });
         const alert = page.getByRole('alert');
-        await expect(alert).toContainText('records');
+        await expect(alert).toContainText('schemaVersion');
         await expectContrast(alert, alert);
         await expectNoHorizontalOverflow(page);
 
