@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appConfig } from '../../config/app';
 
 async function createProject(page: Page, name: string) {
@@ -11,12 +11,103 @@ async function createProject(page: Page, name: string) {
   return project;
 }
 
+async function expectQuickEntryRow(
+  title: Locator,
+  addTask: Locator,
+  details: Locator,
+  viewportWidth: number,
+) {
+  // Font metrics can move the row below the fold.
+  await title.scrollIntoViewIfNeeded();
+  const boxes = await Promise.all(
+    [title, addTask, details].map(async (control) => {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const box = await control.boundingBox();
+      if (!box) throw new Error(`Missing quick-entry control box: ${control}`);
+      return box;
+    }),
+  );
+  const [inputBox, addBox, detailsBox] = boxes;
+
+  // Center alignment accommodates different control heights and subpixel rounding.
+  const centers = boxes.map(({ y, height }) => y + height / 2);
+  expect(
+    Math.max(...centers) - Math.min(...centers),
+    'Quick-entry controls should share a row within 1 CSS pixel',
+  ).toBeLessThanOrEqual(1);
+  expect(inputBox.x + inputBox.width).toBeLessThan(addBox.x);
+  expect(addBox.x + addBox.width).toBeLessThan(detailsBox.x);
+  for (const box of boxes) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(
+    await title.page().evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(viewportWidth);
+}
+
 test.describe('task capture by touch', () => {
   test.use({
     hasTouch: true,
     isMobile: true,
     viewport: { width: 320, height: 780 },
   });
+
+  const longProjectName =
+    'International customer support dashboard rollout and MobileReleaseReadinessChecklist';
+
+  for (const { width, projectName } of [
+    { width: 320, projectName: 'Website refresh' },
+    { width: 360, projectName: longProjectName },
+    { width: 390, projectName: longProjectName },
+  ]) {
+    test(`keeps quick entry on one row at ${width}px with default and fallback fonts`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await page.goto(appConfig.basePath);
+      const project = await createProject(page, projectName);
+      const title = project.getByRole('textbox', { name: 'Task title' });
+      const addTask = project.getByRole('button', {
+        name: 'Add task',
+        exact: true,
+      });
+      const details = project.getByRole('button', {
+        name: 'Details',
+        exact: true,
+      });
+
+      await test.step('Check the default font', () =>
+        expectQuickEntryRow(title, addTask, details, width));
+      await test.step('Check fractional alignment on the same row', async () => {
+        const style = await page.addStyleTag({
+          content: '.task-capture input { transform: translateY(0.75px); }',
+        });
+        await expectQuickEntryRow(title, addTask, details, width);
+        await style.evaluate((node) => node.parentNode?.removeChild(node));
+      });
+      await test.step('Check a wider fallback font', async () => {
+        // Force alternate metrics without relying on installed system fonts.
+        await page.addStyleTag({
+          content: `
+            :root { --font-sans: "Backlog Missing Test Font", monospace; }
+            .task-capture button { letter-spacing: 0.15em; }
+          `,
+        });
+        await expect(addTask).toHaveCSS('font-family', /, monospace$/);
+        await expectQuickEntryRow(title, addTask, details, width);
+
+        await title.tap();
+        await expect(title).toBeFocused();
+        await title.fill('Check mobile capture');
+        await addTask.tap();
+        await expect(project.getByRole('listitem')).toContainText(
+          'Check mobile capture',
+        );
+        await expect(title).toHaveValue('');
+      });
+    });
+  }
 
   test('captures, completes, edits, moves, archives and deletes tasks under their projects', async ({
     page,
@@ -30,15 +121,15 @@ test.describe('task capture by touch', () => {
       name: 'Add task',
       exact: true,
     });
+    const details = website.getByRole('button', {
+      name: 'Details',
+      exact: true,
+    });
     const hideDone = page.getByRole('checkbox', { name: 'Hide Done' });
     await expect(hideDone).toBeChecked();
     await expect(addTask).toHaveCSS('min-height', '44px');
     await expect(quickTitle).toHaveCSS('font-size', '16px');
-    const [inputBox, buttonBox] = await Promise.all([
-      quickTitle.boundingBox(),
-      addTask.boundingBox(),
-    ]);
-    expect(inputBox!.y).toBeCloseTo(buttonBox!.y, 0);
+    await expectQuickEntryRow(quickTitle, addTask, details, 320);
     await expect(website.getByRole('button', { name: 'Rename' })).toBeHidden();
     await expect(website.getByLabel('Description')).toBeHidden();
     await quickTitle.fill('   ');
@@ -54,10 +145,6 @@ test.describe('task capture by touch', () => {
     await expect(quickTitle).toHaveValue('');
 
     await quickTitle.fill('Fix header');
-    const details = website.getByRole('button', {
-      name: 'Details',
-      exact: true,
-    });
     await details.tap();
     await website
       .getByLabel('Description')
