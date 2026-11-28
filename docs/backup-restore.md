@@ -61,7 +61,8 @@ Compare records by ID, then re-enter the desired content through the app as a
 local edit.
 
 The local database upgrade from schema 1 to 2 fills revision and deletion fields.
-Schema 3 adds a project store and schema 4 adds a task store. Format 1 accepts
+Schema 3 adds a project store, schema 4 adds a task store, and schema 5 adds
+sync metadata and recovery stores. Format 1 accepts
 schema 2 backups containing journal records, schema 3 backups containing journal
 records and projects, and schema 4 backups containing all three record types.
 Import only trusted backups.

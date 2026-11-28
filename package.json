@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:infra": "python -m unittest discover -s infra/tests -v",
     "test:e2e": "playwright test",
+    "test:sync:browser": "playwright test --config playwright.sync.config.ts",
     "build": "tsc --noEmit && vite build && node scripts/release.ts",
     "preview": "vite preview --host 127.0.0.1",
     "app:config": "node scripts/config.ts",

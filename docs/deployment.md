@@ -10,6 +10,11 @@ and manual dispatches. Only a push/manual run on the exact production branch can
 deploy, after case-sensitive opt-in and all checks. Protect that branch, require
 the `check` job, and limit workflow edits to trusted maintainers.
 
+Backlog household sync has a separate backend-first release gate. The static
+release check verifies the Backlog artifact. Before enabling hosted sync,
+verify the deployed PSS release, authenticated readiness and a Backlog exchange
+in an approved test space. [Sync deployment readiness](sync-qualification.md)
+
 ## Managed repository variables
 
 | Variable                  | Required value                                                    |

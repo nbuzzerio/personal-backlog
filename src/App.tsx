@@ -1,8 +1,9 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Route, Routes, useMatch } from 'react-router-dom';
-import { appConfig } from '../config/app';
+import { appConfig, isHouseholdSyncEnabled } from '../config/app';
 import { ThemeToggle } from './ThemeToggle';
+import { SyncPanel } from './SyncPanel';
 import { ProjectDashboard } from './ProjectDashboard';
 import { AppDatabase } from './data/database';
 import {
@@ -32,7 +33,6 @@ export function App() {
   const [backupParts, setBackupParts] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [offline, setOffline] = useState(!navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
   const onDashboard = useMatch('/') !== null;
   useEffect(() => {
@@ -53,16 +53,11 @@ export function App() {
       next: setProjectData,
       error: onReadError,
     });
-    const connectivity = () => setOffline(!navigator.onLine);
     const update = () => setUpdateReady(true);
-    window.addEventListener('online', connectivity);
-    window.addEventListener('offline', connectivity);
     window.addEventListener('app-update-ready', update);
     return () => {
       journal.unsubscribe();
       dashboard.unsubscribe();
-      window.removeEventListener('online', connectivity);
-      window.removeEventListener('offline', connectivity);
       window.removeEventListener('app-update-ready', update);
     };
   }, []);
@@ -125,13 +120,7 @@ export function App() {
     <div className="shell">
       <header>
         {onDashboard ? <h1 className="dashboard-brand">{brand}</h1> : brand}
-        <div className="header-actions">
-          <span className="status">
-            <span className="status-dot" />
-            {offline ? 'Offline · saved locally' : 'On this device'}
-          </span>
-          <ThemeToggle />
-        </div>
+        <ThemeToggle />
       </header>
       <main>
         {!onDashboard && (
@@ -148,6 +137,9 @@ export function App() {
           <NavLink to="/sample">Sample journal</NavLink>
           <NavLink to="/settings">Data & backups</NavLink>
         </nav>
+        {isHouseholdSyncEnabled(window.location.hostname) && (
+          <SyncPanel db={db} />
+        )}
         {updateReady && (
           <aside className="notice">
             A new version is ready.{' '}
@@ -214,7 +206,8 @@ export function App() {
                     </button>
                   </form>
                   <p className="fine">
-                    Stored privately in your browser. No account needed.
+                    Saved on this device and shared with your space when sync is
+                    connected.
                   </p>
                 </section>
                 <section className="activity">
@@ -341,9 +334,6 @@ export function App() {
                       });
                   }}
                 />
-                <p className="fine">
-                  Sync is disabled. No data is sent to a server.
-                </p>
               </section>
             }
           />

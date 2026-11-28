@@ -4,7 +4,11 @@ Backlog is a local-first React, Vite and TypeScript PWA. On **Home**, select **A
 
 **Search** matches project names, task titles and descriptions. Narrow the results with **Status**, **Priority** and **Type**, and use **Sort by** to order tasks within each project. On narrow screens, open **Filter & sort** to find these controls. Select a project name to collapse or expand it. **Project settings** lets you rename or archive a project, and **Archived projects** opens the archive, where you can restore projects and access their tasks. Project expansion, sorting and **Hide Done** are saved on this device. **Sample journal** opens existing workout entries, and **Data & backups** exports and restores local records.
 
-`config/app.ts` defines the application ID `backlog`, IndexedDB database `personal-backlog` and base path `/apps/backlog/`. Backups carry the `backlog` application ID. The installed app and service worker are scoped to `/apps/backlog/`, with `backlog` as the Workbox cache prefix. Sync is disabled.
+`config/app.ts` defines the application ID `backlog`, IndexedDB database `personal-backlog` and base path `/apps/backlog/`. Backups carry the `backlog` application ID. The installed app and service worker are scoped to `/apps/backlog/`, with `backlog` as the Workbox cache prefix.
+
+Backlog starts as device-only. Where household sync is enabled, open **Household sync**, sign in with the household password, choose a sync space and select **Connect & sync**. The panel shows pending changes and the last successful sync. Backlog syncs on startup, after edits, when you return and after reconnecting. You can keep working offline. [PSS engine and client contract](docs/sync-contract.md)
+
+Hosted Backlog builds keep household sync disabled. The separate Personal Sync Service rollout must be healthy and compatible before Backlog enables sync. [Deployment readiness and PC-to-phone QA](docs/sync-qualification.md)
 
 ## Native Windows development
 

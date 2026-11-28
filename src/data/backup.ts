@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { Table } from 'dexie';
 import { appConfig } from '../../config/app';
 import type { AppDatabase } from './database';
+import { markPending } from './sync-state';
+import type { RecordKind } from './sync-protocol';
 import {
   projectSchema,
   taskSchema,
@@ -33,17 +35,23 @@ const backupSchema = z.discriminatedUnion('schemaVersion', [
 ]);
 export type Backup = z.infer<typeof backupSchema>;
 
-export async function exportBackupChunks(db: AppDatabase): Promise<string[]> {
-  const [records, projects, tasks] = await db.transaction(
-    'r',
-    [db.workouts, db.projects, db.tasks],
-    () =>
-      Promise.all([
-        db.workouts.toArray(),
-        db.projects.toArray(),
-        db.tasks.toArray(),
-      ]),
+export function readDomainData(db: AppDatabase) {
+  return db.transaction('r', [db.workouts, db.projects, db.tasks], () =>
+    Promise.all([
+      db.workouts.toArray(),
+      db.projects.toArray(),
+      db.tasks.toArray(),
+    ]),
   );
+}
+
+export async function exportBackupChunks(db: AppDatabase): Promise<string[]> {
+  return encodeBackupChunks(await readDomainData(db));
+}
+
+export function encodeBackupChunks([records, projects, tasks]: Awaited<
+  ReturnType<typeof readDomainData>
+>): string[] {
   const tasksByProject = new Map(projects.map(({ id }) => [id, [] as Task[]]));
   for (const task of tasks) {
     const group = tasksByProject.get(task.projectId);
@@ -184,6 +192,8 @@ type RestoreResult = {
 };
 
 async function merge<T extends { id: string }>(
+  db: AppDatabase,
+  kind: RecordKind,
   table: Table<T, string>,
   records: T[],
   sameRecord: (a: T, b: T) => boolean,
@@ -193,6 +203,7 @@ async function merge<T extends { id: string }>(
     const local = await table.get(incoming.id);
     if (!local) {
       await table.add(incoming);
+      await markPending(db, kind, incoming.id);
       result.inserted++;
     } else if (sameRecord(local, incoming)) {
       result.skipped++;
@@ -207,7 +218,7 @@ export async function restoreBackup(db: AppDatabase, json: string) {
   const backup = parseBackup(json); // Complete validation before opening the write transaction.
   return db.transaction(
     'rw',
-    [db.workouts, db.projects, db.tasks],
+    [db.workouts, db.projects, db.tasks, db.syncRows],
     async () => {
       const result: RestoreResult = {
         inserted: 0,
@@ -215,11 +226,25 @@ export async function restoreBackup(db: AppDatabase, json: string) {
         skipped: 0,
         conflicts: [],
       };
-      await merge(db.workouts, backup.records, sameWorkout, result);
+      await merge(
+        db,
+        'workout',
+        db.workouts,
+        backup.records,
+        sameWorkout,
+        result,
+      );
       if ('projects' in backup)
-        await merge(db.projects, backup.projects, sameProject, result);
+        await merge(
+          db,
+          'project',
+          db.projects,
+          backup.projects,
+          sameProject,
+          result,
+        );
       if ('tasks' in backup)
-        await merge(db.tasks, backup.tasks, sameTask, result);
+        await merge(db, 'task', db.tasks, backup.tasks, sameTask, result);
       return result;
     },
   );

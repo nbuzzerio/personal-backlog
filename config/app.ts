@@ -35,3 +35,10 @@ export const appConfig = appConfigSchema.parse({
   databaseName: 'personal-backlog',
   sync: { enabled: false },
 });
+
+export function isHouseholdSyncEnabled(hostname: string) {
+  return (
+    Boolean(appConfig.sync?.enabled) ||
+    ['127.0.0.1', 'localhost', '[::1]'].includes(hostname)
+  );
+}

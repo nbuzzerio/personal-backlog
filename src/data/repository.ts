@@ -1,4 +1,5 @@
 import type { AppDatabase } from './database';
+import { markPending } from './sync-state';
 import {
   projectNameSchema,
   projectSchema,
@@ -42,7 +43,14 @@ export class WorkoutRepository
       deletedAt: null,
       revision: 1,
     });
-    await this.db.workouts.add(record);
+    await this.db.transaction(
+      'rw',
+      [this.db.workouts, this.db.syncRows],
+      async () => {
+        await this.db.workouts.add(record);
+        await markPending(this.db, 'workout', record.id);
+      },
+    );
     return record;
   }
   async update(id: string, input: WorkoutInput) {
@@ -52,21 +60,26 @@ export class WorkoutRepository
     await this.mutate(id, null);
   }
   private async mutate(id: string, input: WorkoutInput | null) {
-    return this.db.transaction('rw', this.db.workouts, async () => {
-      const previous = await this.db.workouts.get(id);
-      if (!previous || previous.deletedAt)
-        throw new Error('Record no longer exists');
-      const now = nextTimestamp(previous.updatedAt);
-      const next = workoutSchema.parse({
-        ...previous,
-        ...input,
-        updatedAt: now,
-        deletedAt: input === null ? now : null,
-        revision: previous.revision + 1,
-      });
-      await this.db.workouts.put(next);
-      return next;
-    });
+    return this.db.transaction(
+      'rw',
+      [this.db.workouts, this.db.syncRows],
+      async () => {
+        const previous = await this.db.workouts.get(id);
+        if (!previous || previous.deletedAt)
+          throw new Error('Record no longer exists');
+        const now = nextTimestamp(previous.updatedAt);
+        const next = workoutSchema.parse({
+          ...previous,
+          ...input,
+          updatedAt: now,
+          deletedAt: input === null ? now : null,
+          revision: previous.revision + 1,
+        });
+        await this.db.workouts.put(next);
+        await markPending(this.db, 'workout', next.id);
+        return next;
+      },
+    );
   }
 }
 
@@ -90,7 +103,14 @@ export class ProjectRepository {
       archivedAt: null,
       revision: 1,
     });
-    await this.db.projects.add(project);
+    await this.db.transaction(
+      'rw',
+      [this.db.projects, this.db.syncRows],
+      async () => {
+        await this.db.projects.add(project);
+        await markPending(this.db, 'project', project.id);
+      },
+    );
     return project;
   }
 
@@ -107,28 +127,33 @@ export class ProjectRepository {
   }
 
   private mutate(id: string, changes: { name?: string; archived?: boolean }) {
-    return this.db.transaction('rw', this.db.projects, async () => {
-      const previous = await this.db.projects.get(id);
-      if (!previous) throw new Error('Project no longer exists.');
+    return this.db.transaction(
+      'rw',
+      [this.db.projects, this.db.syncRows],
+      async () => {
+        const previous = await this.db.projects.get(id);
+        if (!previous) throw new Error('Project no longer exists.');
 
-      const updatedAt = nextTimestamp(previous.updatedAt);
-      const name = changes.name ?? previous.name;
-      let archivedAt = previous.archivedAt;
-      if (changes.archived === true) archivedAt ??= updatedAt;
-      if (changes.archived === false) archivedAt = null;
-      if (name === previous.name && archivedAt === previous.archivedAt)
-        return previous;
+        const updatedAt = nextTimestamp(previous.updatedAt);
+        const name = changes.name ?? previous.name;
+        let archivedAt = previous.archivedAt;
+        if (changes.archived === true) archivedAt ??= updatedAt;
+        if (changes.archived === false) archivedAt = null;
+        if (name === previous.name && archivedAt === previous.archivedAt)
+          return previous;
 
-      const project: Project = projectSchema.parse({
-        ...previous,
-        name,
-        archivedAt,
-        updatedAt,
-        revision: previous.revision + 1,
-      });
-      await this.db.projects.put(project);
-      return project;
-    });
+        const project: Project = projectSchema.parse({
+          ...previous,
+          name,
+          archivedAt,
+          updatedAt,
+          revision: previous.revision + 1,
+        });
+        await this.db.projects.put(project);
+        await markPending(this.db, 'project', project.id);
+        return project;
+      },
+    );
   }
 }
 
@@ -156,10 +181,11 @@ export class TaskRepository {
     });
     return this.db.transaction(
       'rw',
-      [this.db.projects, this.db.tasks],
+      [this.db.projects, this.db.tasks, this.db.syncRows],
       async () => {
         await this.requireProject(task.projectId);
         await this.db.tasks.add(task);
+        await markPending(this.db, 'task', task.id);
         return task;
       },
     );
@@ -182,7 +208,7 @@ export class TaskRepository {
   private mutate(id: string, changes: TaskChanges | null) {
     return this.db.transaction(
       'rw',
-      [this.db.projects, this.db.tasks],
+      [this.db.projects, this.db.tasks, this.db.syncRows],
       async () => {
         const previous = await this.db.tasks.get(id);
         if (!previous || previous.deletedAt)
@@ -199,6 +225,7 @@ export class TaskRepository {
         if (task.projectId !== previous.projectId)
           await this.requireProject(task.projectId);
         await this.db.tasks.put(task);
+        await markPending(this.db, 'task', task.id);
         return task;
       },
     );
