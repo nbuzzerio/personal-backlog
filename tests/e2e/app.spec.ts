@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { appConfig } from '../../config/app';
 import { readFile } from 'node:fs/promises';
+import { expectNoHorizontalOverflow } from '../helpers/geometry';
 
 test('persists records, backs up and restores, routes deep links, works offline', async ({
   page,
@@ -29,11 +30,7 @@ test('persists records, backs up and restores, routes deep links, works offline'
     path: testInfo.outputPath('mobile.png'),
     fullPage: true,
   });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Add Project' }).click();
   await page.getByLabel('Project name').fill('Website refresh');

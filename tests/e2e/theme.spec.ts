@@ -1,5 +1,6 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { appConfig } from '../../config/app';
+import { expectNoHorizontalOverflow } from '../helpers/geometry';
 
 const themeKey = `${appConfig.basePath}theme`;
 
@@ -203,13 +204,6 @@ async function expectFocus(control: Locator, background: Locator) {
     property: 'outline-color',
     minimum: 3,
   });
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
 }
 
 for (const viewport of [

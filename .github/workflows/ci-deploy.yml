@@ -36,9 +36,9 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 11.9.0
+          cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:infra
       - name: Evaluate explicit deployment opt-in
@@ -54,10 +54,11 @@ jobs:
           echo "slug=$(pnpm --silent app:config id)" >> "$GITHUB_OUTPUT"
           echo "base=$(pnpm --silent app:config basePath)" >> "$GITHUB_OUTPUT"
           echo "release=${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
-      - run: pnpm build
+      - name: Typecheck and build the production PWA
+        run: pnpm build
         env:
           RELEASE_ID: ${{ steps.config.outputs.release }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:e2e
       - name: Test actual Nginx route against built artifact
         run: python3 infra/tests/nginx_integration.py

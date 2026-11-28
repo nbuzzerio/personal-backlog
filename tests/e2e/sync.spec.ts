@@ -6,6 +6,7 @@ import {
   type Route,
 } from '@playwright/test';
 import { appConfig } from '../../config/app';
+import { expectNoHorizontalOverflow } from '../helpers/geometry';
 import type {
   ExchangePage,
   ExchangeRequest,
@@ -297,9 +298,7 @@ test('household sign in requires space consent, restores the session and signs o
     'datetime',
     /^\d{4}-/,
   );
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(390);
+  await expectNoHorizontalOverflow(page);
   expect(
     (await context.cookies()).find((entry) => entry.name === 'pss')?.httpOnly,
   ).toBe(true);

@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appConfig } from '../../config/app';
+import {
+  expectControlInViewport,
+  expectNoHorizontalOverflow,
+} from '../helpers/geometry';
 
 async function createProject(page: Page, name: string) {
   await page.getByRole('button', { name: 'Add Project' }).click();
@@ -15,13 +19,12 @@ async function expectQuickEntryRow(
   title: Locator,
   addTask: Locator,
   details: Locator,
-  viewportWidth: number,
 ) {
   // Font metrics can move the row below the fold.
   await title.scrollIntoViewIfNeeded();
   const boxes = await Promise.all(
     [title, addTask, details].map(async (control) => {
-      await expect(control).toBeInViewport({ ratio: 1 });
+      await expectControlInViewport(control);
       const box = await control.boundingBox();
       if (!box) throw new Error(`Missing quick-entry control box: ${control}`);
       return box;
@@ -41,9 +44,7 @@ async function expectQuickEntryRow(
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-  expect(
-    await title.page().evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(viewportWidth);
+  await expectNoHorizontalOverflow(title.page());
 }
 
 test.describe('task capture by touch', () => {
@@ -78,12 +79,12 @@ test.describe('task capture by touch', () => {
       });
 
       await test.step('Check the default font', () =>
-        expectQuickEntryRow(title, addTask, details, width));
+        expectQuickEntryRow(title, addTask, details));
       await test.step('Check fractional alignment on the same row', async () => {
         const style = await page.addStyleTag({
           content: '.task-capture input { transform: translateY(0.75px); }',
         });
-        await expectQuickEntryRow(title, addTask, details, width);
+        await expectQuickEntryRow(title, addTask, details);
         await style.evaluate((node) => node.parentNode?.removeChild(node));
       });
       await test.step('Check a wider fallback font', async () => {
@@ -95,7 +96,7 @@ test.describe('task capture by touch', () => {
           `,
         });
         await expect(addTask).toHaveCSS('font-family', /, monospace$/);
-        await expectQuickEntryRow(title, addTask, details, width);
+        await expectQuickEntryRow(title, addTask, details);
 
         await title.tap();
         await expect(title).toBeFocused();
@@ -129,7 +130,7 @@ test.describe('task capture by touch', () => {
     await expect(hideDone).toBeChecked();
     await expect(addTask).toHaveCSS('min-height', '44px');
     await expect(quickTitle).toHaveCSS('font-size', '16px');
-    await expectQuickEntryRow(quickTitle, addTask, details, 320);
+    await expectQuickEntryRow(quickTitle, addTask, details);
     await expect(website.getByRole('button', { name: 'Rename' })).toBeHidden();
     await expect(website.getByLabel('Description')).toBeHidden();
     await quickTitle.fill('   ');
@@ -192,9 +193,7 @@ test.describe('task capture by touch', () => {
       .filter({ hasText: 'Fix mobile header' });
     await expect(moved).toContainText('Bug · Low · To Do');
     await expect(website.getByRole('listitem')).toHaveCount(1);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(320);
+    await expectNoHorizontalOverflow(page);
     const filters = page.getByRole('button', { name: 'Filter & sort' });
     await filters.tap();
     const controls = page.getByRole('search', { name: 'Projects and tasks' });

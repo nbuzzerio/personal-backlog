@@ -1,6 +1,7 @@
 import { devices, expect, test as base, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { appConfig } from '../../config/app';
+import { expectNoHorizontalOverflow } from '../helpers/geometry';
 import type {
   ExchangePage,
   ExchangeRequest,
@@ -249,11 +250,7 @@ test('PC and phone preserve local records through a PWA update and first sync, t
         }),
       ]),
     );
-    expect(
-      await device.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    await expectNoHorizontalOverflow(device);
   }
 
   await addTask(pc, 'QA phone handoff');
