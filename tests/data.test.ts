@@ -288,7 +288,7 @@ describe('shared config', () => {
       displayName: 'Backlog',
       basePath: '/apps/backlog/',
       databaseName: 'personal-backlog',
-      sync: { enabled: false },
+      sync: { enabled: true },
     });
     for (const id of [
       '../x',
@@ -319,7 +319,11 @@ describe('shared config', () => {
       ).toBe(false);
     }
     expect(
-      appConfigSchema.safeParse({ ...appConfig, sync: { enabled: true } })
+      appConfigSchema.safeParse({ ...appConfig, sync: { enabled: false } })
+        .success,
+    ).toBe(true);
+    expect(
+      appConfigSchema.safeParse({ ...appConfig, sync: { enabled: 'true' } })
         .success,
     ).toBe(false);
   });

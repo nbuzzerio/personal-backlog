@@ -454,19 +454,17 @@ test('returning to Backlog fetches shared changes', async ({
   await expect(synced(page)).toBeVisible();
 });
 
-test('a hosted release with sync disabled stays device-only', async ({
+test('hosted Backlog keeps records local until the user connects a household space', async ({
   page,
+  context,
   baseURL,
 }) => {
   const hostedOrigin = 'https://backlog-release.invalid';
-  const apiRequests: string[] = [];
+  const service = await mockPss(context);
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== hostedOrigin) return route.abort();
-    if (url.pathname.startsWith('/api/')) {
-      apiRequests.push(url.pathname);
-      return route.abort();
-    }
+    if (url.pathname.startsWith('/api/v1/')) return route.fallback();
     // Serve the production bundle under a non-loopback hostname without a
     // public request. The preview's service worker is covered separately.
     if (url.pathname.endsWith('/sw.js')) return route.abort();
@@ -477,13 +475,24 @@ test('a hosted release with sync disabled stays device-only', async ({
     await route.fulfill({ response });
   });
   await page.goto(hostedOrigin + appConfig.basePath);
-  await expect(panel(page)).toHaveCount(0);
+  await expect(toggle(page)).toBeVisible();
   await createProject(page);
-  await addTask(page, 'Device-only release');
+  const title = 'Review release notes';
+  await addTask(page, title);
   await page.reload();
-  await expect(
-    page.getByText('Device-only release', { exact: true }),
-  ).toBeVisible();
-  await expect(panel(page)).toHaveCount(0);
-  expect(apiRequests).toEqual([]);
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await toggle(page).click();
+  await signIn(page);
+  await expect(panel(page).getByLabel('Sync space')).toBeVisible();
+  expect(service.exchanges).toHaveLength(0);
+  await connect(page);
+  const changes = service.exchanges.flatMap((request) => request.changes);
+  expect(changes).toContainEqual(
+    expect.objectContaining({
+      type: 'put',
+      kind: 'task',
+      value: expect.objectContaining({ title }),
+    }),
+  );
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
 });

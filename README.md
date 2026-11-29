@@ -6,9 +6,9 @@ Backlog is a local-first React, Vite and TypeScript PWA. On **Home**, select **A
 
 `config/app.ts` defines the application ID `backlog`, IndexedDB database `personal-backlog` and base path `/apps/backlog/`. Backups carry the `backlog` application ID. The installed app and service worker are scoped to `/apps/backlog/`, with `backlog` as the Workbox cache prefix.
 
-Backlog starts as device-only. Where household sync is enabled, open **Household sync**, sign in with the household password, choose a sync space and select **Connect & sync**. The panel shows pending changes and the last successful sync. Backlog syncs on startup, after edits, when you return and after reconnecting. You can keep working offline. [PSS engine and client contract](docs/sync-contract.md)
+Backlog starts as device-only. To share records, open **Household sync**, sign in with the household password, choose a sync space and select **Connect & sync**. The panel shows pending changes and the last successful sync. Backlog syncs on startup, after edits, when you return and after reconnecting. You can keep working offline. [PSS engine and client contract](docs/sync-contract.md)
 
-Hosted Backlog builds keep household sync disabled. The separate Personal Sync Service rollout must be healthy and compatible before Backlog enables sync. [Deployment readiness and PC-to-phone QA](docs/sync-qualification.md)
+Hosted builds offer household sync through Personal Sync Service at the same-origin `/api/v1/`. [Deployment readiness and PC-to-phone QA](docs/sync-qualification.md)
 
 ## Native Windows development
 

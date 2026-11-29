@@ -197,7 +197,7 @@ test('PC and phone preserve local records through a PWA update and first sync, t
   await expect(
     await pc.request.get(service.origin + '/api/v1/readyz'),
   ).toBeOK();
-  const missing = await pc.request.post(service.origin + exchangePath, {
+  const initial = await pc.request.post(service.origin + exchangePath, {
     headers: {
       Origin: service.origin,
       'X-CSRF-Token': (await session.json()).csrfToken,
@@ -211,11 +211,11 @@ test('PC and phone preserve local records through a PWA update and first sync, t
       changes: [],
     },
   });
-  expect(missing.status()).toBe(404);
-  expect(await missing.json()).toMatchObject({
-    error: { code: 'APP_NOT_FOUND' },
+  await expect(initial).toBeOK();
+  expect(await initial.json()).toMatchObject({
+    protocolVersion: 1,
+    changes: [],
   });
-  service.enrollBacklog();
   await connect(pc);
   await signIn(phone);
   await connect(phone);
@@ -326,7 +326,6 @@ test('offline changes survive reload and concurrent edits preserve both copies f
   phone,
   service,
 }) => {
-  service.enrollBacklog();
   await pc.goto(home(service.origin));
   await createProject(pc);
   await addTask(pc, 'Review release notes');
@@ -388,7 +387,6 @@ test('the same operation survives an interrupted write and lost reply, and sign-
   phone,
   service,
 }) => {
-  service.enrollBacklog();
   await pc.goto(home(service.origin));
   await createProject(pc);
   await signIn(pc);

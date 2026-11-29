@@ -1,12 +1,11 @@
 # Backlog sync qualification and release gate
 
 The qualification runs the real Personal Sync Service from commit
-`3c8cb7f514b94218ce981deafe0362e3c4c6dedb` on an isolated loopback port. Each
+`22e507442c744a1f0df7de519049482118bf8cc2` on an isolated loopback port. Each
 case creates a temporary SQLite database with a synthetic owner and the shared
-**Backlog QA Household** space. This commit returns `APP_NOT_FOUND` for Backlog
-with its default catalog. The fixture verifies that response and adds the
-`backlog` catalog entry only in its test databases. The browser uses the
-service's real household authentication and exchange routes.
+**Backlog QA Household** space. Migration 003 registers `backlog`. The suite
+checks an authenticated exchange against that catalog before connecting either
+device, then uses the service's household authentication and exchange routes.
 
 The PC and emulated Pixel 7 have distinct browser contexts, cookies and
 IndexedDB stores. The suite covers these paths.
@@ -39,9 +38,13 @@ release and chooses a free loopback port unless `--port` is supplied.
 
 ## Backend-first deployment
 
-1. Keep `config/app.ts` at `sync.enabled: false` on hosted Backlog. The
-   GitHub Actions static deployment workflow and Backlog's application ID,
-   base path, and database name remain the same.
+The owner confirmed migration 003, Backlog registration, authenticated
+readiness and the production exchange smoke test. The frontend candidate sets
+`sync.enabled: true`. Each device still requires an explicit space connection
+before its first exchange.
+
+1. For backend-first qualification, keep hosted sync disabled until the
+   production backend has passed the checks below.
 2. Have the backend owner review and deploy a compatible PSS release with
    Backlog enrolled. Confirm it accepts protocol 1 for the `backlog` app ID
    and the `project`, `task` and `workout` record kinds described in the

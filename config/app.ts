@@ -12,7 +12,7 @@ export const appConfigSchema = z
       .max(100)
       .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/),
     sync: z
-      .object({ enabled: z.literal(false), endpoint: z.url().optional() })
+      .object({ enabled: z.boolean(), endpoint: z.url().optional() })
       .strict()
       .optional(),
   })
@@ -33,7 +33,7 @@ export const appConfig = appConfigSchema.parse({
   displayName: 'Backlog',
   basePath: '/apps/backlog/',
   databaseName: 'personal-backlog',
-  sync: { enabled: false },
+  sync: { enabled: true },
 });
 
 export function isHouseholdSyncEnabled(hostname: string) {

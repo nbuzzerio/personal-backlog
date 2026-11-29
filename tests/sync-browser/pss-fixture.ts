@@ -124,14 +124,6 @@ export async function startPssFixture() {
       serveCandidate() {
         frontend = candidate;
       },
-      enrollBacklog() {
-        // The reviewed PSS commit has no Backlog catalog row. Only seed this
-        // test database; all browser traffic uses the unmodified PSS routes.
-        db.prepare('INSERT INTO apps (id, name) VALUES (?, ?)').run(
-          appConfig.id,
-          appConfig.displayName,
-        );
-      },
       expireSession(token: string): number {
         return db
           .prepare('UPDATE sessions SET expires_at = 0 WHERE token_hash = ?')
